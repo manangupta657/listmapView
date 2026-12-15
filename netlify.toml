@@ -1,0 +1,7 @@
+# Fit to road: the app calls /osrm/* on its own HTTPS origin and Netlify forwards it
+# to the self-hosted OSRM server (plain HTTP, which browsers block from an HTTPS page).
+[[redirects]]
+  from = "/osrm/*"
+  to = "http://139.59.64.241:5000/:splat"
+  status = 200
+  force = true

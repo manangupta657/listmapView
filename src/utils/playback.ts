@@ -14,6 +14,8 @@ export type TrackPoint = {
   stopIndex?: number;
   startTime?: string;
   endTime?: string;
+  /** a road-geometry point inserted by fit to road, not a GPS reading */
+  synthetic?: boolean;
 };
 
 export type TrackStop = { dist: number; point: TrackPoint };
@@ -115,6 +117,11 @@ export function buildTrack(data: FlattenedData[]): Track {
     points.push(point);
   }
 
+  return finalizeTrack(points);
+}
+
+/** Distances along the track + the stop index, for an ordered list of points */
+function finalizeTrack(points: TrackPoint[]): Track {
   const cumDist: number[] = [];
   let total = 0;
   points.forEach((p, i) => {
@@ -127,6 +134,49 @@ export function buildTrack(data: FlattenedData[]): Track {
     .filter((s) => s.point.stopIndex !== undefined);
 
   return { points, cumDist, total, stops };
+}
+
+/**
+ * Fit to road: replace each hop (points[i] → points[i + 1]) with road geometry.
+ * `hops[i]` is the road path for that hop, or null to keep it straight.
+ * Inserted points get times spread by distance along their hop, so the replay
+ * clock stays correct, and carry the address of the reading they left from.
+ */
+export function withHopGeometry(track: Track, hops: ({ lat: number; lng: number }[] | null)[]): Track {
+  if (hops.length !== track.points.length - 1) return track;
+
+  const points: TrackPoint[] = [];
+  const push = (p: TrackPoint) => {
+    const last = points[points.length - 1];
+    if (last && last.lat === p.lat && last.lng === p.lng) {
+      // keep a real reading (with its stop details) over an inserted road point
+      if (!p.synthetic && last.synthetic) points[points.length - 1] = p;
+      return;
+    }
+    points.push(p);
+  };
+
+  track.points.forEach((from, i) => {
+    push(from);
+    const to = track.points[i + 1];
+    const inner = hops[i] ?? [];
+    if (!to || !inner.length) return;
+
+    const path = [from, ...inner, to];
+    const segs = path.slice(1).map((p, k) => distance(path[k], p));
+    const hopLen = segs.reduce((sum, d) => sum + d, 0);
+    const start = from.departAt ?? from.arriveAt;
+    const end = to.arriveAt;
+
+    let acc = 0;
+    inner.forEach((c, k) => {
+      acc += segs[k];
+      const t = start !== null && end !== null && hopLen > 0 ? start + ((end - start) * acc) / hopLen : null;
+      push({ lat: c.lat, lng: c.lng, address: from.address, arriveAt: t, departAt: t, synthetic: true });
+    });
+  });
+
+  return finalizeTrack(points);
 }
 
 /** Position, heading and interpolated clock time at `dist` metres along the track */

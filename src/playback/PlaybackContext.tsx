@@ -9,6 +9,7 @@ import {
   useState,
 } from "react";
 import { Track, TrackPoint, buildTrack } from "../utils/playback";
+import { fitTrackToRoad, roadFitAvailable } from "../utils/roadFit";
 
 import { Clusters } from "../types";
 import { getFlattenedData } from "../functionss";
@@ -23,6 +24,8 @@ const STOP_HOLD_MS = 1200;
 
 type PlaybackState = {
   track: Track;
+  /** fit to road: off · loading (snapping) · on (route follows roads) · unavailable (no routing here) */
+  roadFit: "off" | "loading" | "on" | "unavailable";
   status: PlaybackStatus;
   speed: number;
   follow: boolean;
@@ -49,15 +52,41 @@ const ProgressContext = createContext(0);
 
 export function PlaybackProvider({
   data,
+  fitToRoad,
   children,
 }: {
   data: Clusters | null;
+  /** snap drives onto real roads (OSRM map-matching) */
+  fitToRoad: boolean;
   children: ReactNode;
 }) {
-  const track = useMemo(
+  // Straight lines between readings first; the road-fitted track replaces it when ready
+  const baseTrack = useMemo(
     () => buildTrack(data ? getFlattenedData(data) : []),
     [data],
   );
+  const [fitted, setFitted] = useState<{ base: Track; track: Track | null } | null>(null);
+
+  useEffect(() => {
+    if (!fitToRoad || baseTrack.points.length < 2 || !roadFitAvailable()) return;
+    const ctrl = new AbortController();
+    fitTrackToRoad(baseTrack, ctrl.signal)
+      .then((t) => setFitted({ base: baseTrack, track: t }))
+      .catch((e) => {
+        if (e?.name !== "AbortError") setFitted({ base: baseTrack, track: null });
+      });
+    return () => ctrl.abort();
+  }, [baseTrack, fitToRoad]);
+
+  const fittedTrack = fitted && fitted.base === baseTrack ? fitted.track : undefined;
+  const track = fitToRoad && fittedTrack ? fittedTrack : baseTrack;
+  const roadFit: PlaybackState["roadFit"] = !fitToRoad
+    ? "off"
+    : !roadFitAvailable() || fittedTrack === null
+      ? "unavailable"
+      : fittedTrack
+        ? "on"
+        : "loading";
 
   const [status, setStatus] = useState<PlaybackStatus>("stopped");
   const [progress, setProgress] = useState(0);
@@ -72,14 +101,23 @@ export function PlaybackProvider({
   statusRef.current = status;
   speedRef.current = SPEEDS[speedIdx];
 
-  // New day → back to the start
+  // New day → back to the start. Same day, road fit switched on/off → keep the place.
+  const prevTrackRef = useRef<{ base: Track; total: number } | null>(null);
   useEffect(() => {
+    const prev = prevTrackRef.current;
+    prevTrackRef.current = { base: baseTrack, total: track.total };
+    if (prev && prev.base === baseTrack && prev.total > 0) {
+      const scaled = (progressRef.current / prev.total) * track.total;
+      progressRef.current = scaled;
+      setProgress(scaled);
+      return;
+    }
     progressRef.current = 0;
     holdUntilRef.current = 0;
     setProgress(0);
     setArrivedAt(null);
     setStatus("stopped");
-  }, [track]);
+  }, [track, baseTrack]);
 
   // ---- animation loop ----------------------------------------------------
   useEffect(() => {
@@ -220,6 +258,7 @@ export function PlaybackProvider({
   const value = useMemo<PlaybackState>(
     () => ({
       track,
+      roadFit,
       status,
       speed: SPEEDS[speedIdx],
       follow,
@@ -237,6 +276,7 @@ export function PlaybackProvider({
     }),
     [
       track,
+      roadFit,
       status,
       speedIdx,
       follow,

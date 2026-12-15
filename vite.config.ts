@@ -29,6 +29,14 @@ export default defineConfig({
   plugins: [allowPageQueryParams(), react()],
   server: {
     host: 'localhost',
-    port: 4200
+    port: 4200,
+    // Fit to road: forward /osrm/* to the self-hosted OSRM server (same as netlify.toml)
+    proxy: {
+      '/osrm': {
+        target: 'http://139.59.64.241:5000',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/osrm/, ''),
+      },
+    },
   }
 })

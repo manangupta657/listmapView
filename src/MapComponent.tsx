@@ -1,10 +1,18 @@
+import "maplibre-gl/dist/maplibre-gl.css";
+
 import { Box, CircularProgress } from "@mui/material";
 import { Cluster, Clusters } from "./types";
+import maplibregl, { Map as MapLibreMap } from "maplibre-gl";
 import { useEffect, useRef, useState } from "react";
 
 import { MapWrapper } from "./components/MapWrapper";
 import Typography from "@mui/material/Typography";
-import { Wrapper } from "@googlemaps/react-wrapper";
+
+/**
+ * Free, keyless vector map: MapLibre GL + OpenFreeMap tiles (OpenStreetMap data).
+ * No API key, no billing, works on localhost and in production alike.
+ */
+const MAP_STYLE = "https://tiles.openfreemap.org/styles/liberty";
 
 type Props = {
   data: Clusters | null;
@@ -25,71 +33,45 @@ const WeatherComponentStyle = {
   backgroundColor: "rgba(255, 255, 255, 0.8)",
   zIndex: 1000,
 };
-// old key : AIzaSyCf2_txZACzBqNY99vHR1YWdbExpCuQ_Lg
-export default function GoogleMaps({
+
+export default function MapView({
   data,
   activeCluster,
   apiInProgress,
   showOnlyStoppages,
 }: Props) {
-  return (
-    <Wrapper
-      apiKey={"AIzaSyCSc1GCg5e7jEOWz5cutSum9SI0f86E12E"}
-      version="beta"
-      libraries={["marker"]}
-    >
-      <MyMap
-        apiInProgress={apiInProgress}
-        data={data}
-        activeCluster={activeCluster}
-        showOnlyStoppages={showOnlyStoppages}
-      />
-    </Wrapper>
-  );
-}
-
-const mapOptions = {
-  mapId: "DEMO_MAP_ID",
-  center: { lat: 24.6628595, lng: 77.3348837 },
-  zoom: 12,
-  disableDefaultUI: true,
-  zoomControl: true,
-  scaleControl: true,
-};
-
-function MyMap({
-  data,
-  activeCluster,
-  apiInProgress,
-  showOnlyStoppages,
-}: Props) {
-  const [map, setMap] = useState<google.maps.Map>();
+  const [map, setMap] = useState<MapLibreMap>();
   const ref = useRef<HTMLDivElement>(null);
+
   useEffect(() => {
-    if (data && data.length > 0) {
-      if (ref.current) {
-        const center = { lat: data[0].lat, lng: data[0].lng };
-        const map = new window.google.maps.Map(ref.current, {
-          ...mapOptions,
-          center,
-          // keep zoom clear of the playback panel at the bottom
-          zoomControlOptions: {
-            position: google.maps.ControlPosition.RIGHT_CENTER,
-          },
-          clickableIcons: false,
-        });
-        setMap(map);
-      }
-    }
+    if (!data?.length || !ref.current) return;
+
+    const m = new maplibregl.Map({
+      container: ref.current,
+      style: MAP_STYLE,
+      center: [data[0].lng, data[0].lat],
+      zoom: 12,
+      attributionControl: { compact: true },
+      // north always up, so the vehicle arrow's compass heading stays correct
+      dragRotate: false,
+      pitchWithRotate: false,
+    });
+    m.touchZoomRotate.disableRotation();
+    m.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
+    m.addControl(new maplibregl.ScaleControl({ unit: "metric" }), "bottom-left");
+
+    // Layers can only be added once the style has loaded
+    m.on("load", () => setMap(m));
+
+    return () => {
+      setMap(undefined);
+      m.remove();
+    };
   }, [data]);
 
   useEffect(() => {
     if (activeCluster && map) {
-      // map.setCenter({ lat: activeCluster.lat, lng: activeCluster.lng })
-      const bounds = new google.maps.LatLngBounds();
-      bounds.extend({ lat: activeCluster.lat, lng: activeCluster.lng });
-      map.fitBounds(bounds);
-      map.setZoom(15);
+      map.flyTo({ center: [activeCluster.lng, activeCluster.lat], zoom: 15, duration: 600 });
     }
   }, [activeCluster, map]);
 
@@ -103,16 +85,14 @@ function MyMap({
 
   return (
     <div className="map-container">
-      {!map ? (
+      {!data?.length ? (
         <Typography
           sx={{ display: { lg: "none", md: "none" } }}
           className="no-location"
         >
           No locations tracked on this date
         </Typography>
-      ) : (
-        <></>
-      )}
+      ) : null}
       <div ref={ref} id="map" />
       {map ? (
         <MapWrapper
@@ -121,10 +101,7 @@ function MyMap({
           activeCluster={activeCluster}
           showOnlyStoppages={showOnlyStoppages}
         />
-      ) : (
-        <></>
-      )}
+      ) : null}
     </div>
   );
 }
-

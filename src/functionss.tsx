@@ -31,7 +31,12 @@ export async function getClusters(date: string, searchParams: URLSearchParams) {
   if (!id) {
     alert("No Id Provided")
     return
-  } 
+  }
+
+  // ?source=cards → plot the raw Location cards instead of the clustered API
+  if (searchParams.get("source") === "cards" && url) {
+    return getLocationCards(id, date, url, token, name)
+  }
 
   let requestUrl = `https://be.platform.simplifii.com/api/v1/custom/locationCluster?creator=${id}&date=${date}`;
   if (token){
@@ -49,6 +54,41 @@ export async function getClusters(date: string, searchParams: URLSearchParams) {
 
   const response = await axios.get(requestUrl);
   return response?.data
+}
+
+type LocationCard = { lat: number; lng: number; recorded_at: string; dvfga_formatted_address?: string; dvfga_locality?: string };
+
+/**
+ * Raw GPS readings from `<url>/cards?type=Location`, one cluster per reading
+ * (zero-length stop). The GPS clean-up then turns them into stops and drives.
+ */
+async function getLocationCards(id: string, date: string, url: string, token: string | null, name: string | null) {
+  const base = url.replace(/\/+$/, "")
+  const cards: LocationCard[] = []
+  for (let page = 1; page <= 20; page++) {
+    const requestUrl = `${base}/cards?type=Location&sort_by=+datetime1&items_per_page=500&page=${page}` +
+      `&creator=${id}&dateis___recorded_at=${date}` +
+      `&show_columns=string1%2Cstring5%2Cstring6%2Cstring9%2Ctext1%2Cdatetime1%2Cfloat1%2Cfloat2%2Cbool3` +
+      (token ? `&token=${token}` : "")
+    const res = await axios.get(requestUrl)
+    cards.push(...(res?.data?.response?.data ?? []))
+    const pagination = res?.data?.response?.pagination
+    if (!pagination || pagination.current_page >= pagination.last_page) break
+  }
+
+  const data: Clusters = cards
+    .filter((c) => Number.isFinite(c.lat) && Number.isFinite(c.lng) && c.recorded_at)
+    .sort((a, b) => a.recorded_at.localeCompare(b.recorded_at))
+    .map((c) => ({
+      lat: c.lat,
+      lng: c.lng,
+      address: c.dvfga_formatted_address || c.dvfga_locality || "",
+      start_time: c.recorded_at,
+      end_time: c.recorded_at,
+      route_to_next_cluster: [],
+    }))
+
+  return { msg: name ?? "", response: { data } }
 }
 
 //2023-07-24

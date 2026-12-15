@@ -20,6 +20,7 @@ function App() {
   const viewParam = urlParams.get("view");
   const [rawData, setRawData] = useState<Clusters | null>(null);
   const [cleanGps, setCleanGps] = useState(urlParams.get("raw") !== "1");
+  const [fitToRoad, setFitToRoad] = useState(urlParams.get("fit") !== "0");
   const [name, setName] = useState("");
   const [startDate, setStartDate] = useState<Dayjs>(
     dayjs(dateParams || undefined),
@@ -72,7 +73,7 @@ function App() {
   const showMap = matches || !listMode;
 
   return (
-    <PlaybackProvider data={clusters}>
+    <PlaybackProvider data={clusters} fitToRoad={fitToRoad}>
       <div className="app-shell">
         <Header
           setDate={setStartDate}
@@ -94,6 +95,8 @@ function App() {
                 cleanGps={cleanGps}
                 onToggleCleanGps={toggleCleanGps}
                 cleanup={cleanup}
+                fitToRoad={fitToRoad}
+                onToggleFitToRoad={() => setFitToRoad((v) => !v)}
               />
             </aside>
           ) : null}

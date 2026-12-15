@@ -17,6 +17,8 @@ type Props = {
   showOnlyStoppages: boolean;
   cleanGps: boolean;
   onToggleCleanGps: () => void;
+  fitToRoad: boolean;
+  onToggleFitToRoad: () => void;
   cleanup: CleanupStats | null;
 };
 
@@ -30,9 +32,11 @@ export default function ListView({
   showOnlyStoppages,
   cleanGps,
   onToggleCleanGps,
+  fitToRoad,
+  onToggleFitToRoad,
   cleanup,
 }: Props) {
-  const { track, status, atStop, passedStops, seek, seekToStop, follow } = usePlayback();
+  const { track, roadFit, status, atStop, passedStops, seek, seekToStop, follow } = usePlayback();
   const [expanded, setExpanded] = useState<number | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
@@ -115,7 +119,11 @@ export default function ListView({
           ) : null}
         </div>
         <div className="stat-grid">
-          <Stat label="Distance" value={track.total > 0 ? formatKm(track.total) : "—"} loading={!data} />
+          <Stat
+            label={roadFit === "on" ? "Distance · by road" : "Distance"}
+            value={track.total > 0 ? formatKm(track.total) : "—"}
+            loading={!data}
+          />
           <Stat label="Stops" value={summary ? String(summary.stops) : "—"} loading={!data} />
           <Stat label="On the move" value={summary ? formatMinutes(summary.moving) : "—"} loading={!data} />
           <Stat label="At stops" value={summary ? formatMinutes(summary.stopped) : "—"} loading={!data} />
@@ -138,6 +146,26 @@ export default function ListView({
             checked={cleanGps}
             onChange={onToggleCleanGps}
             inputProps={{ "aria-label": "GPS clean-up" }}
+          />
+        </label>
+        <label className="cleanup-row">
+          <span className="cleanup-text">
+            <span className="cleanup-title">Fit to road</span>
+            <span className="cleanup-caption">
+              {roadFit === "on"
+                ? "Drives follow the actual roads"
+                : roadFit === "loading"
+                  ? "Snapping drives to roads…"
+                  : roadFit === "unavailable"
+                    ? "Road matching unavailable — straight lines"
+                    : "Straight lines between readings"}
+            </span>
+          </span>
+          <Switch
+            size="small"
+            checked={fitToRoad}
+            onChange={onToggleFitToRoad}
+            inputProps={{ "aria-label": "Fit to road" }}
           />
         </label>
       </section>

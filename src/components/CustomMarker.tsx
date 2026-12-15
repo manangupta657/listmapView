@@ -1,52 +1,59 @@
 import { ReactNode, useEffect, useRef } from "react";
 import { Root, createRoot } from "react-dom/client";
+import maplibregl, { Map as MapLibreMap } from "maplibre-gl";
 
 interface CustomMarkerProps {
-    map: google.maps.Map | null;
-    position: google.maps.LatLng | google.maps.LatLngLiteral;
+    map: MapLibreMap;
+    position: { lat: number; lng: number };
     children: ReactNode;
     onClick?: (() => void) | null;
+    /** stacking order among markers (higher = on top) */
+    zIndex?: number;
 }
 
-export function CustomMarker({ map, position, children, onClick }: CustomMarkerProps) {
+/** A MapLibre marker whose content is rendered by React (centred on its position) */
+export function CustomMarker({ map, position, children, onClick, zIndex }: CustomMarkerProps) {
     const rootRef = useRef<Root | null>(null);
-    const markerRef = useRef<google.maps.marker.AdvancedMarkerElement | null>(null);
+    const markerRef = useRef<maplibregl.Marker | null>(null);
 
     useEffect(() => {
-        if (!rootRef.current) {
-            const container = document.createElement("div");
-
-            // 👇 Add style to make the container smaller
-            container.style.width = "2px !important";    // adjust as needed
-            container.style.height = "2px !important";   // adjust as needed
-            container.style.display = "flex";
-            container.style.alignItems = "center";
-            container.style.justifyContent = "center";
-
-            rootRef.current = createRoot(container);
-            markerRef.current = new google.maps.marker.AdvancedMarkerElement({
-                position,
-                content: container,
-            });
-        }
+        const el = document.createElement("div");
+        const root = createRoot(el);
+        const marker = new maplibregl.Marker({ element: el, anchor: "center" })
+            .setLngLat([position.lng, position.lat])
+            .addTo(map);
+        rootRef.current = root;
+        markerRef.current = marker;
 
         return () => {
-            if (markerRef.current) {
-                markerRef.current.map = null;
-            }
+            marker.remove();
+            rootRef.current = null;
+            markerRef.current = null;
+            // unmount after React finishes the current render
+            setTimeout(() => root.unmount());
         };
-    }, [position]);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [map]);
 
     useEffect(() => {
-        if (rootRef.current && markerRef.current) {
-            rootRef.current.render(children);
-            markerRef.current.position = position;
-            markerRef.current.map = map;
+        markerRef.current?.setLngLat([position.lng, position.lat]);
+    }, [position.lat, position.lng]);
 
-            const listener = markerRef.current.addListener("click", onClick || (() => { }));
-            return () => listener.remove();
-        }
-    }, [map, position, children, onClick]);
+    useEffect(() => {
+        rootRef.current?.render(children);
+    }, [children]);
+
+    useEffect(() => {
+        const el = markerRef.current?.getElement();
+        if (el && zIndex !== undefined) el.style.zIndex = String(zIndex);
+    }, [zIndex]);
+
+    useEffect(() => {
+        const el = markerRef.current?.getElement();
+        if (!el || !onClick) return;
+        el.addEventListener("click", onClick);
+        return () => el.removeEventListener("click", onClick);
+    }, [onClick]);
 
     return null;
 }
