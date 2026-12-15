@@ -34,7 +34,7 @@ export default function GoogleMaps({
 }: Props) {
   return (
     <Wrapper
-      apiKey={"AIzaSyCf2_txZACzBqNY99vHR1YWdbExpCuQ_Lg"}
+      apiKey={"AIzaSyCSc1GCg5e7jEOWz5cutSum9SI0f86E12E"}
       version="beta"
       libraries={["marker"]}
     >
