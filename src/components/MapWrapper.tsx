@@ -5,14 +5,13 @@ import { formatDate, getDuration, getFlattenedData } from "../functionss";
 
 import { AccessTime } from "@mui/icons-material";
 import { CustomMarker } from "./CustomMarker";
-import type { Map as MapLibreMap } from "maplibre-gl";
 import FmdGoodOutlinedIcon from "@mui/icons-material/FmdGoodOutlined";
 import { RoutePlayback } from "./RoutePlayback";
 import { TRAVEL_LABEL } from "../utils/playback";
 import { usePlayback } from "../playback/PlaybackContext";
 
 export type MapWrapperProps = {
-    map: MapLibreMap;
+    map: google.maps.Map;
     data: Clusters | null;
     activeCluster: Cluster | null;
     showOnlyStoppages: boolean;
@@ -121,7 +120,6 @@ export function MapWrapper({ map, data, activeCluster, showOnlyStoppages }: MapW
                         map={map}
                         position={{ lat: item.lat, lng: item.lng }}
                         onClick={null}
-                        zIndex={2}
                     >
                         <MarkerTooltip address={item.full_address ?? item.address} time={getDuration(item.start_time, item.end_time)}>
                             <div className={`stop-marker ${visited ? "visited" : ""}`}>{item.stoppageIndex}</div>

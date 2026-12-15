@@ -433,9 +433,9 @@ body {
   color: #fff !important;
 }
 
-/* Map markers are centred on their point (MapLibre anchor: center) */
+/* AdvancedMarker anchors content bottom-centre; shift so the point is the centre */
 .stop-marker {
-  cursor: pointer;
+  transform: translateY(50%);
   width: 28px;
   height: 28px;
   border-radius: 50%;
@@ -455,6 +455,7 @@ body {
   color: var(--blue);
 }
 .route-dot {
+  transform: translateY(50%);
   width: 9px;
   height: 9px;
   border-radius: 50%;
@@ -473,6 +474,7 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
+  transform: translateY(50%);
   pointer-events: none;
 }
 .nav-pulse {
@@ -718,21 +720,4 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .nav-pulse { animation: none; }
   .nav-arrow { transition: none; }
-}
-
-/* MapLibre: zoom buttons sit under the follow button; markers keep their own stacking */
-.map-container .maplibregl-ctrl-top-right {
-  top: 68px;
-}
-.maplibregl-ctrl-group {
-  border-radius: 12px !important;
-  overflow: hidden;
-  box-shadow: 0 2px 10px rgba(20, 24, 31, 0.12) !important;
-}
-.maplibregl-ctrl-group button {
-  width: 44px !important;
-  height: 44px !important;
-}
-.maplibregl-marker {
-  line-height: normal;
 }
